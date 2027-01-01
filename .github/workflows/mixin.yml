@@ -1,0 +1,78 @@
+name: Mixin
+
+# The runbook check in "mise run test" reads docs/runbooks, so runbook
+# changes run this workflow too.
+on:
+  pull_request:
+    paths:
+      - contrib/mixin/**
+      - contrib/dashboard/*.json
+      - contrib/monitoring/*.yaml
+      - docs/collector.*.md
+      - docs/runbooks/**
+      - docs/upgrade/**
+      - docs/README.md
+      - README.md
+      - internal/metriccontract/**
+      - .github/workflows/mixin.yml
+  push:
+    branches:
+      - master
+      - next
+      - main
+    paths:
+      - contrib/mixin/**
+      - contrib/dashboard/*.json
+      - contrib/monitoring/*.yaml
+      - docs/collector.*.md
+      - docs/runbooks/**
+      - docs/upgrade/**
+      - docs/README.md
+      - README.md
+      - internal/metriccontract/**
+      - .github/workflows/mixin.yml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: mixin-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    name: Validate mixin rules and dashboard
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: contrib/mixin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: 'false'
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Install and cache pinned mixin tools
+        uses: jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0
+        with:
+          working_directory: contrib/mixin
+
+      - name: Build dashboard and check generated changes
+        run: mise run check-dashboards
+
+      - name: Generate rules and check generated changes
+        run: mise run check-rules
+
+      - name: Lint dashboard and test rules
+        run: mise run test
+
+      # Runs on Linux: the test reads the Go sources and builds no collector.
+      - name: Check metric references
+        working-directory: .
+        run: go test -count=1 ./internal/metriccontract/

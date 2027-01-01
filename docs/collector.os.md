@@ -5,7 +5,7 @@ The os collector exposes metrics about the operating system
 |||
 -|-
 Metric name prefix  | `os`
-Classes             | [`Win32_OperatingSystem`](https://msdn.microsoft.com/en-us/library/aa394239)
+Data sources         | Registry
 Enabled by default? | Yes
 
 ## Flags
@@ -14,53 +14,73 @@ None
 
 ## Metrics
 
-Name | Description | Type | Labels
------|-------------|------|-------
-`windows_os_info` | Contains full product name & version in labels | gauge | `product`, `version`
-`windows_os_paging_limit_bytes` | Total number of bytes that can be sotred in the operating system paging files. 0 (zero) indicates that there are no paging files | gauge | None
-`windows_os_paging_free_bytes` | Number of bytes that can be mapped into the operating system paging files without causing any other pages to be swapped out | gauge | None
-`windows_os_physical_memory_free_bytes` | Bytes of physical memory currently unused and available | gauge | None
-`windows_os_time` | Current time as reported by the operating system, in [Unix time](https://en.wikipedia.org/wiki/Unix_time). See [time.Unix()](https://golang.org/pkg/time/#Unix) for details | gauge | None
-`windows_os_timezone` | Current timezone as reported by the operating system. See [time.Zone()](https://golang.org/pkg/time/#Time.Zone) for details | gauge | `timezone`
-`windows_os_processes` | Number of process contexts currently loaded or running on the operating system | gauge | None
-`windows_os_processes_limit` | Maximum number of process contexts the operating system can support. The default value set by the provider is 4294967295 (0xFFFFFFFF) | gauge | None
-`windows_os_process_memory_limit_bytes` | Maximum number of bytes of memory that can be allocated to a process | gauge | None
-`windows_os_users` | Number of user sessions for which the operating system is storing state information currently. For a list of current active logon sessions, see [`logon`](collector.logon.md) | gauge | None
-`windows_os_virtual_memory_bytes` | Bytes of virtual memory | gauge | None
-`windows_os_visible_memory_bytes` | Total bytes of physical memory available to the operating system. This value does not necessarily indicate the true amount of physical memory, but what is reported to the operating system as available to it | gauge | None
-`windows_os_virtual_memory_free_bytes` | Bytes of virtual memory currently unused and available | gauge | None
+| Name                                         | Description                                                                                                                                                    | Type  | Labels                                                                                                          |
+|----------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------|-------|-----------------------------------------------------------------------------------------------------------------|
+| `windows_os_hostname`                        | Labelled system hostname information as provided by ComputerSystem.DNSHostName and ComputerSystem.Domain                                                       | gauge | `hostname`, `domain`, `fqdn`                                                                                    |
+| `windows_os_info`                            | Contains full product name & version in labels. Note that the `major_version` for Windows 11 is "10"; a build number greater than 22000 represents Windows 11. | gauge | `product`, `version`, `major_version`, `minor_version`, `build_number`, `revision`, `installation_type`         |
+| `windows_os_install_time_timestamp_seconds`  | Unix timestamp of OS installation time                                                                                                                         | gauge | None                                                                                                            |
+| `windows_os_reboot_required`                 | 1 if Windows has recorded that a reboot is required for the reason in the label, 0 otherwise                                                                   | gauge | `reason`                                                                                                        |
+
+### Reboot required reasons
+
+`windows_os_reboot_required` reads the registry locations that Windows uses to
+record a pending reboot, one series per `reason`:
+
+| `reason` | Set when |
+|----------|----------|
+| `component_servicing` | The key `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending` exists: an update, feature or role change waits for a reboot. |
+| `windows_update` | The key `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired` exists: Windows Update installed updates that need a reboot. |
+| `file_rename` | The value `PendingFileRenameOperations` or `PendingFileRenameOperations2` of `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager` lists files to replace or delete at the next boot. Installers and antivirus software set it often, so it alone is a weak signal. |
+| `computer_rename` | The computer name under `HKLM\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName` differs from the active one: the host was renamed. |
+
+The list is not exhaustive: other software, for example a pending domain join
+or a Configuration Manager client, can wait for a reboot without setting these
+locations, so `0` for every reason does not rule out a pending reboot.
+
+A reason whose registry location the exporter's account may not read is left
+out, and a warning is logged once. Any other read error leaves the reason out
+and fails the collector's scrape
+(`windows_exporter_collector_success{collector="os"}`).
 
 ### Example metric
-Show current number of processes
+
 ```
-windows_os_processes{instance="localhost"}
+# HELP windows_os_hostname Labelled system hostname information as provided by ComputerSystem.DNSHostName and ComputerSystem.Domain
+# TYPE windows_os_hostname gauge
+windows_os_hostname{domain="",fqdn="PC",hostname="PC"} 1
+# HELP windows_os_info Contains full product name & version in labels. Note that the "major_version" for Windows 11 is "10"; a build number greater than 22000 represents Windows 11.
+# TYPE windows_os_info gauge
+windows_os_info{build_number="19045",installation_type="Client",major_version="10",minor_version="0",product="Windows 10 Pro",revision="4842",version="10.0.19045"} 1
+# HELP windows_os_install_time_timestamp_seconds Unix timestamp of OS installation time
+# TYPE windows_os_install_time_timestamp_seconds gauge
+windows_os_install_time_timestamp_seconds 1.6725312e+09
+# HELP windows_os_reboot_required 1 if Windows has recorded that a reboot is required for the reason in the label, 0 otherwise
+# TYPE windows_os_reboot_required gauge
+windows_os_reboot_required{reason="component_servicing"} 0
+windows_os_reboot_required{reason="computer_rename"} 0
+windows_os_reboot_required{reason="file_rename"} 1
+windows_os_reboot_required{reason="windows_update"} 0
 ```
 
 ## Useful queries
-Find all devices not set to UTC timezone
-```
-windows_os_timezone{timezone != "UTC"}
+
+Hosts that wait for a reboot after updates or a role change:
+
+```promql
+max by (instance) (windows_os_reboot_required{reason=~"component_servicing|windows_update|computer_rename"}) == 1
 ```
 
 ## Alerting examples
-**prometheus.rules**
-```yaml
-# Alert on hosts that have exhausted all available physical memory
-- alert: MemoryExhausted
-  expr: windows_os_physical_memory_free_bytes == 0
-  for: 10m
-  labels:
-    severity: high
-  annotations:
-    summary: "Host {{ $labels.instance }} is out of memory"
-    description: "{{ $labels.instance }} has exhausted all available physical memory"
 
-# Alert on hosts with greater than 90% memory usage
-- alert: MemoryLow
-  expr: 100 - 100 * windows_os_physical_memory_free_bytes / windows_cs_physical_memory_bytes > 90
-  for: 10m
+**prometheus.rules**
+
+```yaml
+- alert: WindowsRebootRequired
+  expr: max by (instance) (windows_os_reboot_required{reason=~"component_servicing|windows_update|computer_rename"}) == 1
+  for: 24h
   labels:
-    severity: warning
+    severity: info
   annotations:
-    summary: "Memory usage for host {{ $labels.instance }} is greater than 90%"
+    summary: "Reboot required on {{ $labels.instance }}"
+    description: "{{ $labels.instance }} has waited more than 24 hours for a reboot to finish installing updates or configuration changes."
 ```

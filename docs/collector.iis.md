@@ -5,136 +5,175 @@ The iis collector exposes metrics about the IIS server
 |||
 -|-
 Metric name prefix  | `iis`
-Classes             | `Win32_PerfRawData_W3SVC_WebService`<br/>`Win32_PerfRawData_APPPOOLCountersProvider_APPPOOLWAS`<br/>`Win32_PerfRawData_W3SVCW3WPCounterProvider_W3SVCW3WP`<br/>`Win32_PerfRawData_W3SVC_WebServiceCache`
+Data source         | Perflib
 Enabled by default? | No
 
 ## Flags
 
-### `--collector.iis.site-whitelist`
+### `--collector.iis.site-include`
 
-If given, a site needs to match the whitelist regexp in order for the corresponding metrics to be reported.
+If given, a site needs to match the include regular expression in order for the corresponding metrics to be reported.
 
-### `--collector.iis.site-blacklist`
+### `--collector.iis.site-exclude`
 
-If given, a site needs to *not* match the blacklist regexp in order for the corresponding metrics to be reported.
+If given, a site needs to *not* match the exclude regular expression in order for the corresponding metrics to be reported.
 
-### `--collector.iis.app-whitelist`
+### `--collector.iis.app-include`
 
-If given, an application needs to match the whitelist regexp in order for the corresponding metrics to be reported.
+If given, an application needs to match the include regular expression in order for the corresponding metrics to be reported.
 
-### `--collector.iis.app-blacklist`
+### `--collector.iis.app-exclude`
 
-If given, an application needs to *not* match the blacklist regexp in order for the corresponding metrics to be reported.
+If given, an application needs to *not* match the exclude regular expression in order for the corresponding metrics to be reported.
+
+The application filters apply to the application pool, worker process and HTTP request queue metrics (`app` label). The site filters apply to the `Web Service` metrics (`site` label).
+
+## Collection duration
+
+`windows_exporter_collector_duration_seconds{collector="iis"}` can jump to about 250 ms on some scrapes, while it normally stays in the low milliseconds. At the same moments, some other collectors that read performance counters, such as `system`, `logical_disk` or `net`, can show the same duration.
+
+The wait happens inside Windows, not in the exporter. The `Web Service` counters are served by the IIS counter DLL `w3ctrs.dll`. When its counter snapshot is older than 15 seconds, it asks the World Wide Web Publishing Service (W3SVC) to refresh it and sleeps 250 ms before it checks the snapshot again. It repeats this up to 4 times, so a single wait can take up to about 1 s; the spikes observed so far were one 250 ms step. Counter reads of other collectors that start at the same moment can wait for the same time. In the observed cases the scrape still completed; only the reported duration was longer.
+
+The DLL uses built-in defaults, which can be overridden with nonzero `REG_DWORD` values below `HKLM\SYSTEM\CurrentControlSet\Services\W3SVC\Performance` (a missing value or 0 keeps the default). Microsoft does not document these values, and changing them has not been tested as a mitigation, so try any change on a non-production system first. `w3ctrs.dll` reads them when it is loaded, so restart windows_exporter after a change. `CheckCountersEveryNMiliseconds` is spelled this way in Windows.
+
+| Value                            | Default  |
+|----------------------------------|----------|
+| `FreshTimeForCounters`           | 15000 ms |
+| `CheckCountersEveryNMiliseconds` | 250 ms   |
+| `NumberOfTimesToCheckCounters`   | 4        |
+
+See [#2698](https://github.com/prometheus-community/windows_exporter/issues/2698) for the analysis.
 
 ## Metrics
 
-Name | Description | Type | Labels
------|-------------|------|-------
-`windows_iis_current_anonymous_users` | _Not yet documented_ | counter | `site`
-`windows_iis_current_blocked_async_io_requests` | _Not yet documented_ | counter | `site`
-`windows_iis_current_cgi_requests` | _Not yet documented_ | counter | `site`
-`windows_iis_current_connections` | _Not yet documented_ | counter | `site`
-`windows_iis_current_isapi_extension_requests` | _Not yet documented_ | counter | `site`
-`windows_iis_current_non_anonymous_users` | _Not yet documented_ | counter | `site`
-`windows_iis_received_bytes_total` | _Not yet documented_ | counter | `site`
-`windows_iis_sent_bytes_total` | _Not yet documented_ | counter | `site`
-`windows_iis_anonymous_users_total` | _Not yet documented_ | counter | `site`
-`windows_iis_blocked_async_io_requests_total` | _Not yet documented_ | counter | `site`
-`windows_iis_cgi_requests_total` | _Not yet documented_ | counter | `site`
-`windows_iis_connection_attempts_all_instances_total` | _Not yet documented_ | counter | `site`
-`windows_iis_requests_total` | _Not yet documented_ | counter | `site`, `method`
-`windows_iis_files_received_total` | _Not yet documented_ | counter | `site`
-`windows_iis_files_sent_total` | _Not yet documented_ | counter | `site`
-`windows_iis_ipapi_extension_requests_total` | _Not yet documented_ | counter | `site`
-`windows_iis_locked_errors_total` | _Not yet documented_ | counter | `site`
-`windows_iis_logon_attempts_total` | _Not yet documented_ | counter | `site`
-`windows_iis_non_anonymous_users_total` | _Not yet documented_ | counter | `site`
-`windows_iis_not_found_errors_total` | _Not yet documented_ | counter | `site`
-`windows_iis_rejected_async_io_requests_total` | _Not yet documented_ | counter | `site`
-`windows_iis_current_application_pool_state` | _Not yet documented_ | counter | `app`, `state`
-`windows_iis_current_application_pool_start_time` | _Not yet documented_ | counter | `app`
-`windows_iis_current_worker_processes` | _Not yet documented_ | counter | `app`
-`windows_iis_maximum_worker_processes` | _Not yet documented_ | counter | `app`
-`windows_iis_recent_worker_process_failures` | _Not yet documented_ | counter | `app`
-`windows_iis_time_since_last_worker_process_failure` | _Not yet documented_ | counter | `app`
-`windows_iis_total_application_pool_recycles` | _Not yet documented_ | counter | `app`
-`windows_iis_total_application_pool_start_time` | _Not yet documented_ | counter | `app`
-`windows_iis_total_worker_processes_created` | _Not yet documented_ | counter | `app`
-`windows_iis_total_worker_process_failures` | _Not yet documented_ | counter | `app`
-`windows_iis_total_worker_process_ping_failures` | _Not yet documented_ | counter | `app`
-`windows_iis_total_worker_process_shutdown_failures` | _Not yet documented_ | counter | `app`
-`windows_iis_total_worker_process_startup_failures` | _Not yet documented_ | counter | `app`
-`windows_iis_worker_cache_active_flushed_entries` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_file_cache_memory_bytes` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_file_cache_max_memory_bytes` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_file_cache_flushes_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_file_cache_queries_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_file_cache_hits_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_file_cache_items` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_file_cache_items_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_file_cache_items_flushed_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_uri_cache_flushes_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_uri_cache_queries_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_uri_cache_hits_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_uri_cache_items` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_uri_cache_items_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_uri_cache_items_flushed_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_metadata_cache_items` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_metadata_cache_flushes_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_metadata_cache_queries_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_metadata_cache_hits_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_metadata_cache_items_cached_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_metadata_cache_items_flushed_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_output_cache_active_flushed_items` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_output_cache_items` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_output_cache_memory_bytes` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_output_queries_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_output_cache_hits_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_output_cache_items_flushed_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_output_cache_flushes_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_threads` | _Not yet documented_ | counter | `app`, `pid`, `state`
-`windows_iis_worker_max_threads` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_requests_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_current_requests` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_request_errors_total` | _Not yet documented_ | counter | `app`, `pid`, `status_code`
-`windows_iis_worker_current_websocket_requests` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_websocket_connection_attempts_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_websocket_connection_accepted_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_worker_websocket_connection_rejected_total` | _Not yet documented_ | counter | `app`, `pid`
-`windows_iis_server_cache_active_flushed_entries` | _Not yet documented_ | counter | None
-`windows_iis_server_file_cache_memory_bytes` | _Not yet documented_ | counter | None
-`windows_iis_server_file_cache_max_memory_bytes` | _Not yet documented_ | counter | None
-`windows_iis_server_file_cache_flushes_total` | _Not yet documented_ | counter | None
-`windows_iis_server_file_cache_queries_total` | _Not yet documented_ | counter | None
-`windows_iis_server_file_cache_hits_total` | _Not yet documented_ | counter | None
-`windows_iis_server_file_cache_items` | _Not yet documented_ | counter | None
-`windows_iis_server_file_cache_items_total` | _Not yet documented_ | counter | None
-`windows_iis_server_file_cache_items_flushed_total` | _Not yet documented_ | counter | None
-`windows_iis_server_uri_cache_flushes_total` | _Not yet documented_ | counter | `mode`
-`windows_iis_server_uri_cache_queries_total` | _Not yet documented_ | counter | `mode`
-`windows_iis_server_uri_cache_hits_total` | _Not yet documented_ | counter | `mode`
-`windows_iis_server_uri_cache_items` | _Not yet documented_ | counter | `mode`
-`windows_iis_server_uri_cache_items_total` | _Not yet documented_ | counter | `mode`
-`windows_iis_server_uri_cache_items_flushed_total` | _Not yet documented_ | counter | `mode`
-`windows_iis_server_metadata_cache_items` | _Not yet documented_ | counter | None
-`windows_iis_server_metadata_cache_flushes_total` | _Not yet documented_ | counter | None
-`windows_iis_server_metadata_cache_queries_total` | _Not yet documented_ | counter | None
-`windows_iis_server_metadata_cache_hits_total` | _Not yet documented_ | counter | None
-`windows_iis_server_metadata_cache_items_cached_total` | _Not yet documented_ | counter | None
-`windows_iis_server_metadata_cache_items_flushed_total` | _Not yet documented_ | counter | None
-`windows_iis_server_output_cache_active_flushed_items` | _Not yet documented_ | counter | None
-`windows_iis_server_output_cache_items` | _Not yet documented_ | counter | None
-`windows_iis_server_output_cache_memory_bytes` | _Not yet documented_ | counter | None
-`windows_iis_server_output_cache_queries_total` | _Not yet documented_ | counter | None
-`windows_iis_server_output_cache_hits_total` | _Not yet documented_ | counter | None
-`windows_iis_server_output_cache_items_flushed_total` | _Not yet documented_ | counter | None
-`windows_iis_server_output_cache_flushes_total` | _Not yet documented_ | counter | None
+| Name                                                     | Description                                                                                                                                                                                                                                                                                 | Type    | Labels                      |
+|----------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------|-----------------------------|
+| `windows_iis_info`                                       | IIS information                                                                                                                                                                                                                                                                             | gauge   | `version` (const label)     |
+| `windows_iis_current_anonymous_users`                    | The number of users who currently have an anonymous request pending with the web service                                                                                                                                                                                                    | gauge   | `site`                      |
+| `windows_iis_current_blocked_async_io_requests`          | _Not yet documented_                                                                                                                                                                                                                                                                        | gauge   | `site`                      |
+| `windows_iis_current_cgi_requests`                       | The number of CGI requests that are being processed simultaneously by the web service                                                                                                                                                                                                       | gauge   | `site`                      |
+| `windows_iis_current_connections`                        | The number of active connections to the web service                                                                                                                                                                                                                                         | gauge   | `site`                      |
+| `windows_iis_current_isapi_extension_requests`           | The number of [ISAPI extension](https://docs.microsoft.com/en-us/previous-versions/iis/6.0-sdk/ms525172(v=vs.90)) requests that are being processed simultaneously by the web service                                                                                                       | gauge   | `site`                      |
+| `windows_iis_current_non_anonymous_users`                | The number of users who currently have a nonanonymous request pending with the web service                                                                                                                                                                                                  | gauge   | `site`                      |
+| `windows_iis_service_uptime_seconds`                             | The uptime for the web service or a site (seconds)                                                                                                                                                                                                                                          | gauge   | `site`                      |
+| `windows_iis_received_bytes_total`                       | The total bytes of data that have been received by the web service since the service started                                                                                                                                                                                                | counter | `site`                      |
+| `windows_iis_sent_bytes_total`                           | The number of data bytes that have been sent by the web service since the service started                                                                                                                                                                                                   | counter | `site`                      |
+| `windows_iis_anonymous_users_total`                      | The number of users who have established an anonymous request since the web service started                                                                                                                                                                                                 | counter | `site`                      |
+| `windows_iis_blocked_async_io_requests_total`            | The total number of blocked asynchronous I/O requests since the start of the IIS service                                                                                                                                                                                                    | counter | `site`                      |
+| `windows_iis_cgi_requests_total`                         | The number of all CGI requests that have been made since the web service started                                                                                                                                                                                                            | counter | `site`                      |
+| `windows_iis_connection_attempts_all_instances_total`    | The number of connections to the web service that have been attempted since the service started                                                                                                                                                                                             | counter | `site`                      |
+| `windows_iis_requests_total`                             | The number of requests that have been made since the web service was started                                                                                                                                                                                                                | counter | `site`, `method`            |
+| `windows_iis_files_received_total`                       | The total number of files that have been received by the FTP service since the service started                                                                                                                                                                                              | counter | `site`                      |
+| `windows_iis_files_sent_total`                           | The total number of files that have been sent by the FTP service since the service started                                                                                                                                                                                                  | counter | `site`                      |
+| `windows_iis_isapi_extension_requests_total`             | The number of ISAPI extension requests that have been made since the web service started                                                                                                                                                                                                    | counter | `site`                      |
+| `windows_iis_locked_errors_total`                        | The number of requests that have been made since the service started that could not be satisfied by the server because the requested document was locked. Usually reported as HTTP error 423                                                                                                | counter | `site`                      |
+| `windows_iis_logon_attempts_total`                       | The number of attempts to log on to the web service that have occurred since the service started                                                                                                                                                                                            | counter | `site`                      |
+| `windows_iis_non_anonymous_users_total`                  | The number of users who have made nonanonymous requests to the web service since the service started                                                                                                                                                                                        | counter | `site`                      |
+| `windows_iis_not_found_errors_total`                     | The number of requests that have been made since the service started that were not satisfied by the server because the requested document was not found. Usually reported as HTTP error 404                                                                                                 | counter | `site`                      |
+| `windows_iis_rejected_async_io_requests_total`           | The total number of rejected asynchronous I/O requests since the start of the IIS service.                                                                                                                                                                                                  | counter | `site`                      |
+| `windows_iis_current_application_pool_state`             | The current status of the application pool (1 - Uninitialized, 2 - Initialized, 3 - Running, 4 - Disabling, 5 - Disabled, 6 - Shutdown Pending, 7 - Delete Pending)                                                                                                                         | gauge   | `app`, `state`              |
+| `windows_iis_current_application_pool_uptime_seconds`    | The time, in seconds, since the application pool was last started or recycled                                                                                                                                                                                                               | gauge   | `app`                       |
+| `windows_iis_current_worker_processes`                   | The current number of worker processes that are running in the application pool                                                                                                                                                                                                             | gauge   | `app`                       |
+| `windows_iis_maximum_worker_processes`                   | The maximum number of worker processes that have been created for the application pool since Windows Process Activation Service (WAS) started                                                                                                                                               | gauge   | `app`                       |
+| `windows_iis_recent_worker_process_failures`             | The number of times that worker processes for the application pool failed during the rapid-fail protection interval                                                                                                                                                                         | gauge   | `app`                       |
+| `windows_iis_time_since_last_worker_process_failure_seconds` | The length of time, in seconds, since the last worker process failure occurred for the application pool. Equals the pool uptime if no worker process failed                                                                                                                             | gauge   | `app`                       |
+| `windows_iis_application_pool_recycles_total`            | The number of times that the application pool has been recycled since Windows Process Activation Service (WAS) started                                                                                                                                                                      | counter | `app`                       |
+| `windows_iis_total_application_pool_uptime_seconds`      | The time, in seconds, since the application pool was first started after the Windows Process Activation Service (WAS) started                                                                                                                                                               | gauge   | `app`                       |
+| `windows_iis_worker_processes_created_total`             | The number of worker processes created for the application pool since Windows Process Activation Service (WAS) started                                                                                                                                                                      | counter | `app`                       |
+| `windows_iis_worker_process_failures_total`              | The number of times that worker processes have crashed since the application pool was started                                                                                                                                                                                               | counter | `app`                       |
+| `windows_iis_worker_process_ping_failures_total`         | The number of times that Windows Process Activation Service (WAS) did not receive a response to ping messages sent to a worker process                                                                                                                                                      | counter | `app`                       |
+| `windows_iis_worker_process_shutdown_failures_total`     | The number of times that Windows Process Activation Service (WAS) failed to shut down a worker process                                                                                                                                                                                      | counter | `app`                       |
+| `windows_iis_worker_process_startup_failures_total`      | The number of times that Windows Process Activation Service (WAS) failed to start a worker process                                                                                                                                                                                          | counter | `app`                       |
+| `windows_iis_worker_cache_active_flushed_entries`        | Number of file handles cached that will be closed when all current transfers complete                                                                                                                                                                                                       | gauge   | `app`, `pid`                |
+| `windows_iis_worker_file_cache_memory_bytes`             | Current number of bytes used by file cache                                                                                                                                                                                                                                                  | gauge   | `app`, `pid`                |
+| `windows_iis_worker_file_cache_max_memory_bytes`         | Maximum number of bytes used by file cache                                                                                                                                                                                                                                                  | gauge   | `app`, `pid`                |
+| `windows_iis_worker_file_cache_flushes_total`            | Total number of file cache flushes (since service startup)                                                                                                                                                                                                                                  | counter | `app`, `pid`                |
+| `windows_iis_worker_file_cache_queries_total`            | Total file cache queries (hits + misses)                                                                                                                                                                                                                                                    | counter | `app`, `pid`                |
+| `windows_iis_worker_file_cache_hits_total`               | Total number of successful lookups in the user-mode file cache                                                                                                                                                                                                                              | counter | `app`, `pid`                |
+| `windows_iis_worker_file_cache_items`                    | Current number of files whose contents are present in user-mode cache                                                                                                                                                                                                                       | gauge   | `app`, `pid`                |
+| `windows_iis_worker_file_cache_items_total`              | Total number of files whose contents were ever added to the user-mode cache (since service startup)                                                                                                                                                                                         | counter | `app`, `pid`                |
+| `windows_iis_worker_file_cache_items_flushed_total`      | Total number of file handles that have been removed from the user-mode cache (since service startup)                                                                                                                                                                                        | counter | `app`, `pid`                |
+| `windows_iis_worker_uri_cache_flushes_total`             | Total number of URI cache flushes (since service startup)                                                                                                                                                                                                                                   | counter | `app`, `pid`                |
+| `windows_iis_worker_uri_cache_queries_total`             | Total number of URI cache queries (hits + misses)                                                                                                                                                                                                                                           | counter | `app`, `pid`                |
+| `windows_iis_worker_uri_cache_hits_total`                | Total number of successful lookups in the user-mode URI cache (since service startup)                                                                                                                                                                                                       | counter | `app`, `pid`                |
+| `windows_iis_worker_uri_cache_items`                     | Number of URI information blocks currently in the user-mode cache                                                                                                                                                                                                                           | gauge   | `app`, `pid`                |
+| `windows_iis_worker_uri_cache_items_total`               | Total number of URI information blocks added to the user-mode cache (since service startup)                                                                                                                                                                                                 | counter | `app`, `pid`                |
+| `windows_iis_worker_uri_cache_items_flushed_total`       | The number of URI information blocks that have been removed from the user-mode cache (since service startup)                                                                                                                                                                                | counter | `app`, `pid`                |
+| `windows_iis_worker_metadata_cache_items`                | Number of metadata information blocks currently present in user-mode cache                                                                                                                                                                                                                  | gauge   | `app`, `pid`                |
+| `windows_iis_worker_metadata_cache_flushes_total`        | Total number of user-mode metadata cache flushes (since service startup)                                                                                                                                                                                                                    | counter | `app`, `pid`                |
+| `windows_iis_worker_metadata_cache_queries_total`        | Total metadata cache queries (hits + misses)                                                                                                                                                                                                                                                | counter | `app`, `pid`                |
+| `windows_iis_worker_metadata_cache_hits_total`           | Total number of successful lookups in the user-mode metadata cache (since service startup)                                                                                                                                                                                                  | counter | `app`, `pid`                |
+| `windows_iis_worker_metadata_cache_items_cached_total`   | Total number of metadata information blocks added to the user-mode cache (since service startup)                                                                                                                                                                                            | counter | `app`, `pid`                |
+| `windows_iis_worker_metadata_cache_items_flushed_total`  | Total number of metadata information blocks removed from the user-mode cache (since service startup)                                                                                                                                                                                        | counter | `app`, `pid`                |
+| `windows_iis_worker_output_cache_active_flushed_items`   | The total number of active and flushed items in the output cache of the IIS worker process. Active items are those that are currently being used to serve client requests, while flushed items are those that have been removed from the cache but are still waiting to be flushed to disk. | gauge   | `app`, `pid`                |
+| `windows_iis_worker_output_cache_items`                  | Number of items current present in output cache                                                                                                                                                                                                                                             | gauge   | `app`, `pid`                |
+| `windows_iis_worker_output_cache_memory_bytes`           | Current number of bytes used by output cache                                                                                                                                                                                                                                                | gauge   | `app`, `pid`                |
+| `windows_iis_worker_output_queries_total`                | Total number of output cache queries (hits + misses)                                                                                                                                                                                                                                        | counter | `app`, `pid`                |
+| `windows_iis_worker_output_cache_hits_total`             | Total number of successful lookups in output cache (since service startup)                                                                                                                                                                                                                  | counter | `app`, `pid`                |
+| `windows_iis_worker_output_cache_items_flushed_total`    | Total number of items flushed from output cache (since service startup)                                                                                                                                                                                                                     | counter | `app`, `pid`                |
+| `windows_iis_worker_output_cache_flushes_total`          | Total number of flushes of output cache (since service startup)                                                                                                                                                                                                                             | counter | `app`, `pid`                |
+| `windows_iis_worker_threads`                             | Number of threads actively processing requests in the worker process                                                                                                                                                                                                                        | gauge   | `app`, `pid`, `state`       |
+| `windows_iis_worker_max_threads`                         | Maximum number of threads to which the thread pool can grow as needed                                                                                                                                                                                                                       | gauge   | `app`, `pid`                |
+| `windows_iis_worker_requests_total`                      | Total number of HTTP requests served by the worker process                                                                                                                                                                                                                                  | counter | `app`, `pid`                |
+| `windows_iis_worker_current_requests`                    | Current number of requests being processed by the worker process                                                                                                                                                                                                                            | gauge   | `app`, `pid`                |
+| `windows_iis_worker_request_errors_total`                | Total number of responses with the status code `401`, `403`, `404` or `500`. Divide by `windows_iis_worker_responses_total`                                                                                                                                                                 | counter | `app`, `pid`, `status_code` |
+| `windows_iis_worker_responses_total`                     | Total number of responses sent by the worker process. Denominator for `windows_iis_worker_request_errors_total`, read in the same sample                                                                                                                                                    | counter | `app`, `pid`                |
+| `windows_iis_worker_current_websocket_requests`          | Current number of WebSocket requests being processed by the worker process                                                                                                                                                                                                                  | gauge   | `app`, `pid`                |
+| `windows_iis_worker_websocket_connection_attempts_total` | Total number of WebSocket connection attempts since the worker process started                                                                                                                                                                                                              | counter | `app`, `pid`                |
+| `windows_iis_worker_websocket_connection_accepted_total` | Total number of WebSocket connections accepted since the worker process started                                                                                                                                                                                                             | counter | `app`, `pid`                |
+| `windows_iis_worker_websocket_connection_rejected_total` | Total number of WebSocket connections rejected since the worker process started                                                                                                                                                                                                             | counter | `app`, `pid`                |
+| `windows_iis_server_cache_active_flushed_entries`        | Number of file handles cached that will be closed when all current transfers complete                                                                                                                                                                                                       | gauge   | None                        |
+| `windows_iis_server_file_cache_memory_bytes`             | Current number of bytes used by file cache                                                                                                                                                                                                                                                  | gauge   | None                        |
+| `windows_iis_server_file_cache_max_memory_bytes`         | Maximum number of bytes used by file cache                                                                                                                                                                                                                                                  | gauge   | None                        |
+| `windows_iis_server_file_cache_flushes_total`            | Total number of file cache flushes (since service startup)                                                                                                                                                                                                                                  | counter | None                        |
+| `windows_iis_server_file_cache_queries_total`            | Total number of file cache queries (hits + misses)                                                                                                                                                                                                                                          | counter | None                        |
+| `windows_iis_server_file_cache_hits_total`               | Total number of successful lookups in the file cache                                                                                                                                                                                                                                        | counter | None                        |
+| `windows_iis_server_file_cache_items`                    | Current number of files whose contents are present in cache                                                                                                                                                                                                                                 | gauge   | None                        |
+| `windows_iis_server_file_cache_items_total`              | Total number of files whose contents were ever added to the cache (since service startup)                                                                                                                                                                                                   | counter | None                        |
+| `windows_iis_server_file_cache_items_flushed_total`      | Total number of file handles that have been removed from the cache (since service startup)                                                                                                                                                                                                  | counter | None                        |
+| `windows_iis_server_uri_cache_flushes_total`             | Total number of URI cache flushes (since service startup)                                                                                                                                                                                                                                   | counter | `mode`                      |
+| `windows_iis_server_uri_cache_queries_total`             | Total number of URI cache queries (hits + misses)                                                                                                                                                                                                                                           | counter | `mode`                      |
+| `windows_iis_server_uri_cache_hits_total`                | Total number of successful lookups in the URI cache (since service startup)                                                                                                                                                                                                                 | counter | `mode`                      |
+| `windows_iis_server_uri_cache_items`                     | Number of URI information blocks currently in the cache                                                                                                                                                                                                                                     | gauge   | `mode`                      |
+| `windows_iis_server_uri_cache_items_total`               | Total number of URI information blocks added to the cache (since service startup)                                                                                                                                                                                                           | counter | `mode`                      |
+| `windows_iis_server_uri_cache_items_flushed_total`       | The number of URI information blocks that have been removed from the cache (since service startup)                                                                                                                                                                                          | counter | `mode`                      |
+| `windows_iis_server_metadata_cache_items`                | Number of metadata information blocks currently present in cache                                                                                                                                                                                                                            | gauge   | None                        |
+| `windows_iis_server_metadata_cache_flushes_total`        | Total number of metadata cache flushes (since service startup)                                                                                                                                                                                                                              | counter | None                        |
+| `windows_iis_server_metadata_cache_queries_total`        | Total metadata cache queries (hits + misses)                                                                                                                                                                                                                                                | counter | None                        |
+| `windows_iis_server_metadata_cache_hits_total`           | Total number of successful lookups in the metadata cache (since service startup)                                                                                                                                                                                                            | counter | None                        |
+| `windows_iis_server_metadata_cache_items_cached_total`   | Total number of metadata information blocks added to the cache (since service startup)                                                                                                                                                                                                      | counter | None                        |
+| `windows_iis_server_metadata_cache_items_flushed_total`  | Total number of metadata information blocks removed from the cache (since service startup)                                                                                                                                                                                                  | counter | None                        |
+| `windows_iis_server_output_cache_active_flushed_items`   | The total number of active and flushed items in the output cache of the IIS server                                                                                                                                                                                                          | gauge   | None                        |
+| `windows_iis_server_output_cache_items`                  | Number of items current present in output cache                                                                                                                                                                                                                                             | gauge   | None                        |
+| `windows_iis_server_output_cache_memory_bytes`           | Current number of bytes used by output cache                                                                                                                                                                                                                                                | gauge   | None                        |
+| `windows_iis_server_output_cache_queries_total`          | Total output cache queries (hits + misses)                                                                                                                                                                                                                                                  | counter | None                        |
+| `windows_iis_server_output_cache_hits_total`             | Total number of successful lookups in output cache (since service startup)                                                                                                                                                                                                                  | counter | None                        |
+| `windows_iis_server_output_cache_items_flushed_total`    | Total number of items flushed from output cache (since service startup)                                                                                                                                                                                                                     | counter | None                        |
+| `windows_iis_server_output_cache_flushes_total`          | Total number of flushes of output cache (since service startup)                                                                                                                                                                                                                             | counter | None                        |
+| `windows_iis_http_requests_current_queue_size`           | Number of requests in the HTTP.sys request queue of the application pool                                                                                                                                                                                                                    | gauge   | `app`                       |
+| `windows_iis_http_requests_rejected_total`               | Total number of requests rejected by the HTTP.sys request queue of the application pool                                                                                                                                                                                                     | counter | `app`                       |
+| `windows_iis_http_requests_max_queue_item_age_seconds`   | Age, in seconds, of the oldest request in the HTTP.sys request queue of the application pool. Not reported while the queue is empty                                                                                                                                                         | gauge   | `app`                       |
+| `windows_iis_http_requests_arrived_total`                | Total number of requests that arrived in the HTTP.sys request queue of the application pool                                                                                                                                                                                                 | counter | `app`                       |
 
 ### Example metric
 _This collector does not yet have explained examples, we would appreciate your help adding them!_
 
 ## Useful queries
-_This collector does not yet have any useful queries added, we would appreciate your help adding them!_
+
+Share of HTTP 500 responses of each application pool over the last 5 minutes:
+
+```promql
+sum by (app) (rate(windows_iis_worker_request_errors_total{status_code="500"}[5m]))
+/
+sum by (app) (rate(windows_iis_worker_responses_total[5m]))
+```
+
+`windows_iis_worker_request_errors_total` and `windows_iis_worker_responses_total`
+are the value and the base of the `% <status> HTTP Response Sent` counters and
+come from the same sample. Don't divide the errors by
+`windows_iis_worker_requests_total`: that counter
+(`Total HTTP Requests Served`) is read in another query at a slightly different
+moment, so the ratio can exceed 1.
 
 ## Alerting examples
 _This collector does not yet have alerting examples, we would appreciate your help adding them!_

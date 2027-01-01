@@ -1,6 +1,13 @@
-Contributors in alphabetical order
+<!-- Generated from https://github.com/prometheus/org-infra/blob/main/team-members.yaml; edit the catalog instead. -->
 
-* [Ben Reedy](https://github.com/breed808)
-* [Brian Brazil](https://github.com/brian-brazil)
-* [Martin Lindhe](https://github.com/martinlindhe)
-* [Calle Pettersson](https://github.com/carlpett)
+# Maintainers
+
+* Ben Reedy <breed808@breed808.com> @breed808
+* Dominik Eisenberg <dominik.eisenberg@beiersdorf.com> @dominik-esb
+* Jan-Otto Kröpke <mail@jkroepke.de> @jkroepke
+
+## Emeritus
+
+* Brian Brazil @brian-brazil
+* Calle Pettersson @carlpett
+* Martin Lindhe @martinlindhe

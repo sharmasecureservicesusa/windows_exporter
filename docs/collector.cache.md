@@ -50,7 +50,13 @@ Name | Description | Type | Labels
 ### Example metric
 Percentage of copy reads that hit the cache
 ```
-windows_cache_copy_read_hits_total / windows_cache_copy_reads_total * 100
+100 * rate(windows_cache_copy_read_hits_total[5m]) / rate(windows_cache_copy_reads_total[5m])
+```
+
+Data-map cache hit percentage over the last five minutes:
+
+```promql
+100 * rate(windows_cache_data_map_hits_total[5m]) / rate(windows_cache_data_maps_total[5m])
 ```
 
 ## Useful queries

@@ -1,0 +1,197 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigestsToSemver"
+  ],
+  "labels": [
+    "🛠️ dependencies"
+  ],
+  "timezone": "Europe/Berlin",
+  "schedule": [
+    "* 14-17 * * 5"
+  ],
+  "baseBranchPatterns": ["main","/^[0-9]\\.[0-9][0-9]$/"],
+  "ignorePaths": ["**/workflows/container_description.yml","**/workflows/stale.yml","**/workflows/govulncheck.yml", "**/workflows/zizmor.yml"],
+  "packageRules": [
+    {
+      "matchPackageNames": ["gopkg.in/yaml"],
+      "enabled": false
+    },
+    {
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["indirect"],
+      "major": {"enabled": false},
+      "enabled": true
+    },
+    {
+      "groupName": "GitHub Actions",
+      "matchManagers": ["github-actions"],
+      "matchDatasources": ["!/github-runners$/"],
+      "semanticCommitScope": "github-actions",
+      "separateMajorMinor": false,
+      "labels": ["chore"]
+    },
+    {
+      "description": "Group '# renovate:' comments in workflows with the github-actions manager, which also detects 'with: version' (depType uses-with)",
+      "groupName": "GitHub Actions",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": [".github/workflows/**"],
+      "semanticCommitScope": "github-actions",
+      "separateMajorMinor": false,
+      "labels": ["chore"]
+    },
+    {
+      "groupName": "GitHub Runners",
+      "matchManagers": ["github-actions"],
+      "matchDatasources": ["github-runners"],
+      "semanticCommitScope": "github-actions",
+      "separateMajorMinor": false,
+      "labels": ["chore"]
+    },
+    {
+      "groupName": "golangci-lint",
+      "matchPackageNames": [
+        "github.com/golangci/golangci-lint/cmd/golangci-lint",
+        "golangci/golangci-lint",
+        "golangci/golangci-lint-action"
+      ],
+      "labels": ["chore"]
+    },
+    {
+      "enabled": true,
+      "matchDatasources": ["golang-version"],
+      "rangeStrategy": "bump"
+    },
+    {
+      "enabled": true,
+      "matchDepNames": ["go", "golang"],
+      "groupName": "go version"
+    },
+    {
+      "matchManagers": ["gomod"],
+      "matchDepNames": ["go"],
+      "matchDepTypes": ["golang"],
+      "allowedVersions": "/^\\d+\\.\\d+\\.0$/",
+      "rangeStrategy": "bump"
+    },
+    {
+      "enabled": true,
+      "matchCategories": ["go"],
+      "matchUpdateTypes": ["digest"]
+    },
+    {
+      "groupName": "moby monorepo",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["github.com/moby/moby", "github.com/moby/moby/**"]
+    },
+    {
+      "groupName": "golang.org/x",
+      "matchPackageNames": ["golang.org/x/**"]
+    },
+    {
+      "groupName": "googleapis",
+      "matchPackageNames": ["google.golang.org/genproto/googleapis/**"]
+    },
+    {
+      "groupName": "Go tools",
+      "matchFileNames": ["tools/**", "Makefile"],
+      "matchPackageNames": ["*"],
+      "addLabels": ["chore"]
+    },
+    {
+      "groupName": "golang.org/x",
+      "matchPackageNames": ["golang.org/x/**"],
+      "sourceUrl": "https://github.com/golang/{{{lookup (split packageName '/') 2}}}"
+    },
+    {
+      "enabled": false,
+      "matchPackageNames": ["https://github.com/yaml/go-yaml"],
+      "matchUpdateTypes": ["major"]
+    },
+    {
+      "enabled": false,
+      "matchBaseBranches": ["/^[0-9]\\.[0-9][0-9]$/"],
+      "matchUpdateTypes": [
+        "major"
+      ]
+    },
+    {
+      "enabled": false,
+      "matchBaseBranches": ["/^[0-9]\\.[0-9][0-9]$/"],
+      "matchManagers": [
+        "github-actions"
+      ]
+    },
+    {
+      "enabled": false,
+      "matchBaseBranches": ["/^[0-9]\\.[0-9][0-9]$/"],
+      "matchDepNames": ["go", "golang"],
+      "matchUpdateTypes": [
+        "major",
+        "minor"
+      ]
+    },
+    {
+      "enabled": false,
+      "matchBaseBranches": ["/^[0-9]\\.[0-9][0-9]$/"],
+      "matchPackageNames": [
+        "github.com/golangci/golangci-lint/cmd/golangci-lint",
+        "golangci/golangci-lint",
+        "golangci/golangci-lint-action"
+      ]
+    },
+    {
+      "description": "Keep Go dependencies compatible with the backport branches",
+      "matchManagers": ["gomod"],
+      "matchBaseBranches": ["/^0\\.\\d+$/"],
+      "constraintsFiltering": "strict"
+    }
+  ],
+  "postUpdateOptions": [
+    "gomodTidy"
+  ],
+  "ignoreDeps": [
+    "mcr.microsoft.com/oss/kubernetes/windows-host-process-containers-base-image",
+    "mcr.microsoft.com/oss/v2/kubernetes/windows-host-process-containers-base-image",
+    "gopkg.in/yaml.v3"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/./"
+      ],
+      "matchStrings": [
+        "[\\t ]*(?:#|//) ?renovate: (?<datasource>git-refs)=(?<depName>\\S+)(?: branch=(?<currentValue>\\S+))?[\\t ]*\\r?\\n.+?[:=][\\t ]*[\"']?(?<currentDigest>[a-f0-9]+)[\"']?",
+        "[\\t ]*(?:#|//) ?renovate: (?<datasource>[^=]+)=(?<depName>\\S+)(?: registry=(?<registryUrl>\\S+))?(?: versioning=(?<versioning>\\S+))?[\\t ]*\\r?\\n.+?[:=][\\t ]*[\"']?(?<currentValue>[^@\\s\"'=]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?[\"']?"
+      ],
+      "currentValueTemplate": "{{#if currentValue}}{{{currentValue}}}{{else if (equals datasource 'git-refs')}}main{{/if}}",
+      "datasourceTemplate": "{{#if (equals datasource 'github')}}github-tags{{else if (equals datasource 'golang')}}golang-version{{else}}{{{datasource}}}{{/if}}",
+      "versioningTemplate": "{{#if (equals datasource 'docker')}}docker{{else if versioning}}{{{versioning}}}{{else}}semver{{/if}}"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/Makefile/",
+        "/(^|/).+\\.go/"
+      ],
+      "matchStrings": [
+        "go run (?<depName>\\S+)@(?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/).+\\.yaml$/"
+      ],
+      "matchStrings": [
+        "[\\t ]*image:[\\t ]*\\r?\\n[\\t ]*registry:[\\t ]*[\"']?(?<registry>.*?)[\"']?[\\t ]*\\r?\\n[\\t ]*(?:repository|name):[\\t ]*[\"']?(?<repository>.*?)[\"']?[\\t ]*\\r?\\n[\\t ]*tag:[\\t ]*[\"']?(?<currentValue>[\\w\\.+-]*)(?:@(?<currentDigest>sha256:[a-f0-9]+))?[\"']?",
+        "[\\t ]*image:[\\t ]*[\"']?(?<registry>.+\\..+?)/(?<repository>.*?):(?<currentValue>[\\w\\.+-]*)(?:@(?<currentDigest>sha256:[a-f0-9]+))?[\"']?"
+      ],
+      "depNameTemplate": "{{{ registry }}}/{{{ repository }}}",
+      "datasourceTemplate": "docker"
+    }
+  ]
+}

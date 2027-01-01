@@ -1,0 +1,65 @@
+name: Validate Pull Request
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - labeled
+      - unlabeled
+      - edited
+
+permissions: {}
+
+jobs:
+  required-labels-missing:
+    name: required labels missing
+    runs-on: ubuntu-slim
+    steps:
+      # semrel labels its release pull request only after opening it, and a label
+      # added with GITHUB_TOKEN starts no new run.
+      - name: check
+        if: >-
+          !(github.head_ref == 'semrel/release-main' && github.event.pull_request.head.repo.full_name == github.repository)
+          && !contains(github.event.pull_request.labels.*.name, '💥 breaking-change')
+          && !contains(github.event.pull_request.labels.*.name, '✨ enhancement')
+          && !contains(github.event.pull_request.labels.*.name, '🐞 bug')
+          && !contains(github.event.pull_request.labels.*.name, '📖 docs')
+          && !contains(github.event.pull_request.labels.*.name, 'chore')
+          && !contains(github.event.pull_request.labels.*.name, '🛠️ dependencies')
+        run: >-
+          echo One of the following labels is missing on this PR:
+          breaking-change
+          enhancement
+          bug
+          docs
+          chore
+          && exit 1
+  title:
+    name: check title prefix
+    runs-on: ubuntu-slim
+    steps:
+      # Bots of the Prometheus organization set their own titles.
+      - name: check
+        if: >-
+          github.event.pull_request.user.login != 'prombot'
+          && github.event.pull_request.user.login != 'prometheus-org-infra[bot]'
+        run: |
+          # semrel reads the type, and "!" as the mark of a breaking change.
+          PATTERN='^((feat|fix)\([^():]+\)|(docs|ci|chore|revert)(\([^():]+\))?)!?: [^ ]'
+          if [[ "$PR_TITLE" =~ $PATTERN ]]; then
+            exit 0
+          fi
+
+          # Backports to release branches, which semrel does not release.
+          if [[ "$BASE_REF" != "main" && "$PR_TITLE" == '['[01].* ]]; then
+            exit 0
+          fi
+
+          echo "PR title must have the format 'type(scope): description'"
+          echo "Types: feat, fix, docs, ci, chore, revert. Only feat and fix need a scope; add '!' before the colon for a breaking change"
+          echo "Examples: 'fix(logical_disk): description', 'feat(mixin): description', 'docs: description'"
+          exit 1
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
